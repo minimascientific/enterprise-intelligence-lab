@@ -1,0 +1,42 @@
+# ---- Secrets and local configuration (never commit) ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# ---- Private business data (Minima Scientific records, documents) ----
+# Private imports live OUTSIDE this repository (see docs/security-and-governance.md).
+# These rules are a second line of defence if something is copied in by mistake.
+private/
+data/private/
+imports/
+*.csv
+*.xlsx
+*.xls
+*.ofx
+*.qfx
+*.qbo
+*.pdf
+*.docx
+*.doc
+*.sqlite
+*.db
+*.dump
+*.bak
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# ---- OS / editors ----
+.DS_Store
+.vscode/
+.idea/
