@@ -10,9 +10,9 @@ The design rule, carried over from my [Agentic Reliability Lab](https://github.c
 > **Status: Milestone 02, Conversational BI.** A command-line assistant: Claude picks tools by
 > native tool calling, a real MCP client executes them against the Milestone 01 server, and the
 > answer is checked so that every figure comes from a tool result. Tested end to end with a
-> deterministic model stand-in (114 tests). **Live Claude run 1: 6 of 8 scenarios passed; the 2
-> failures were grounding false positives (receipt references, an account name, a query threshold),
-> now fixed; run 2 pending.** All data is **synthetic**: the company "Bristlecone Analytical LLC" and
+> deterministic model stand-in (114 tests). **Validated with live Claude (`claude-opus-5-5`) on
+> 2026-11-30: all 8 acceptance scenarios passed** in a local run on the author's machine (run 2,
+> after fixing two grounding false positives found by run 1). All data is **synthetic**: the company "Bristlecone Analytical LLC" and
 > its vendors are fictional. See [Status](#status).
 
 **Stack:** Python 3.12 · Anthropic Claude API (native tool use) · official MCP Python SDK (v2) · PostgreSQL 16 · psycopg 3 · Pydantic ·
@@ -25,7 +25,7 @@ make ask Q="Which month in 2025 had the highest spending, and what drove it?"
 ```
 
 ```
-<Claude's answer; every figure checked against the tool results>  (output shape shown; no live run recorded yet)
+<Claude's answer; every figure checked against the tool results>  (output shape; see docs/acceptance-tests.md for live results)
 
 Sources (generated from the tool calls, not by the model):
 - spending_trend(start_date=2025-01-01, end_date=2025-12-31, granularity=month) · finance-metrics/1 · audit run_id=run-…, client_call_id=toolu_…
@@ -153,9 +153,9 @@ PostgreSQL 16 service container.
 | Synthetic dataset, schema, least-privilege roles | Implemented, locally tested |
 | 4 MCP tools with validation, structured output, audit | Implemented, locally tested |
 | Demonstration through a real MCP client (stdio) | Demonstrated locally (see demo output) |
-| CI on GitHub Actions (PostgreSQL service, pip-audit, gitleaks) | Passing on PR #1 |
+| CI on GitHub Actions (PostgreSQL service, pip-audit, gitleaks) | Passing (scripted suite; live suite runs locally only) |
 | Claude native tool calling through a real MCP client, budgets, grounding check, audit correlation | Implemented, locally tested with a scripted model (114 tests) |
-| Live Claude acceptance scenarios (8) | Run 1 (2026-11-30): 6 passed, 2 grounding false positives, fixed; **run 2 pending** |
+| Live Claude acceptance scenarios (8) | **Validated locally with live Claude, 8/8** (2026-11-30, run 2). Run 1: 6/8, two grounding false positives, fixed in PR #3. Not run in CI (costs money, needs a key) |
 | Follow-up questions (multi-turn), pgvector document retrieval, UI | Planned |
 | Private Minima Scientific records | Planned; will be imported outside this repository |
 

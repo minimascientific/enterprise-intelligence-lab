@@ -121,9 +121,18 @@ in the environment (pytest can truncate a URL so that no pattern matches). It is
 fixture repr, every pytest failure report and captured output (a `conftest` hook), live reports,
 agent traces, and error details in results.
 
-**Verified.** 114 passed, 8 live deselected; ruff clean. **Not yet verified:** live run 2.
+**Verified.** 114 passed, 8 live deselected; ruff clean; CI green. Live run 2 on the fix branch:
+**8 of 8 passed** (details in `docs/acceptance-tests.md`). In run 2, S4 again cited the $1,000
+threshold (accepted as a query parameter) and S6 cited three receipt references and the card
+(accepted as identifiers and a reference), with no unsupported figures.
 
 **Lesson.** A deterministic guard has to be tested against the way the real model writes, not
 only against answers our own scripts compose. The live suite earned its cost on the first run.
 Known remaining limitation: matching is by value, not by field, so a percentage could match a
 count of the same size. Type-aware matching is a candidate for later.
+
+**Status at end of Milestone 02.** Implemented and validated: governed MCP server (5 read-only
+tools), Claude native tool calling through a real MCP client, budgets, clarification, grounding,
+audit correlation; 114 scripted tests in CI; 8/8 live scenarios passed locally once.
+Planned, not built: multi-turn follow-ups, a repeated live evaluation set, type-aware grounding,
+document retrieval (pgvector), a UI, HTTP transport with per-user identity, private data import.
