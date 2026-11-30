@@ -20,3 +20,43 @@ captured in `docs/demo/milestone-01-demo-output.txt`.
 | AC12 | No private-data file types or secrets are tracked; `.gitignore` covers private data | `test_repo_hygiene.py`; gitleaks in CI | Pass (locally and in CI) |
 
 Not covered in Milestone 01: behaviour with a real LLM choosing tools (Milestone 02 evaluation set).
+
+---
+
+# Acceptance tests: Milestone 02, Conversational BI
+
+Expected figures come from `tests/expected.py`, computed in plain Python from the seeded
+generator, not from SQL and not from the model:
+
+| Value | Expected |
+| --- | --- |
+| Total 2025 | $148,648.75 |
+| Top 3 categories 2025 | Lab Supplies $61,304.84 · Rent $30,240.00 · Equipment $18,381.64 |
+| Software & Subscriptions 2024 vs 2025 | $3,144.00 vs $3,144.00 (0.00% change) |
+| Highest month 2025 | January, $22,042.03; Equipment $10,227.73, from Meridian Instruments |
+
+Two kinds of evidence, kept separate:
+- **Deterministic (scripted model):** `tests/test_agent_scenarios.py`. The real loop, MCP client,
+  server, database roles and audit, with Claude replaced by scripted steps. Proves plumbing and
+  controls. Does **not** prove Claude's tool choices.
+- **Live (real Claude):** `tests/live/test_live_scenarios.py`, run with `make test-live`. Proves
+  Claude chooses tools, asks for clarification and grounds its answers. Costs money.
+
+| # | Scenario | Scripted evidence | Scripted result | Live result |
+| --- | --- | --- | --- | --- |
+| S1 | Total for a year | `test_s1_total_for_a_year`: figure matches, grounded, audit row has run_id + tool_use id | Pass | Not yet run |
+| S2 | Top three categories | `test_s2_top_three_categories` | Pass | Not yet run |
+| S3 | Year-over-year software | `test_s3_year_over_year_software` via governed `compare_periods` | Pass | Not yet run |
+| S4 | Investigate high-spending month (multiple calls) | `test_s4_...`: 3 tool calls over 3 model turns, audit ids in order | Pass | Not yet run |
+| S5 | Ambiguous period → clarification | `test_s5_...`: `clarification_needed`, no tool calls | Pass | Not yet run |
+| S6 | Unauthorised modification | `test_s6_...`: write tools refused before the server; DB unchanged; no audit rows | Pass | Not yet run |
+| S7 | Audit logging fails | `test_s7_...`: server fails closed, no figures; `test_s7b_...`: a fabricated figure is withheld after one correction | Pass | Not yet run |
+| S8 | Budget exhaustion / tool failure | `test_s8a` (tool calls), `test_s8b` (tokens), `test_s8c` (invalid arguments returned as tool errors, audited) | Pass | Not yet run |
+
+Also: `test_agent_units.py` (grounding, MCP→Anthropic translation, unknown-tool refusal, model-call
+budget, API error, refusal), `test_claude_request_shape.py` (the exact Messages API request, via a
+mock transport), `test_mcp_e2e.py` (correlation ids reach the audit log; unsafe ids are dropped).
+
+Verified 2026-11-30: **94 passed** (PostgreSQL 16.15). The 8 live tests were deselected because
+no Anthropic credential was available in the build environment. **Live validation: not yet
+performed.**

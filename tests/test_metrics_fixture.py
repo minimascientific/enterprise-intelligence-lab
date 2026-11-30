@@ -123,3 +123,32 @@ def test_search_treats_wildcards_and_quotes_as_text(reader):
         r = metrics.search_transactions(reader, m.TransactionSearchRequest(vendor_contains=probe))
         assert r.total_matches == 0
     assert reader.execute("SELECT count(*) FROM finance.expenses").fetchone()[0] == 10
+
+
+def test_compare_periods_by_category(reader):
+    c = metrics.compare_periods(
+        reader,
+        m.PeriodComparisonRequest(
+            period_a_start="2025-01-01",
+            period_a_end="2025-01-31",
+            period_b_start="2025-02-01",
+            period_b_end="2025-02-28",
+            category="lab supplies",
+        ),
+    )
+    assert c.category == "Lab Supplies"
+    assert (c.period_a.total_amount, c.period_b.total_amount) == (D("120.00"), D("380.50"))
+    assert (c.change_amount, c.change_pct) == (D("260.50"), D("217.08"))
+
+
+def test_compare_periods_from_zero_has_no_percentage(reader):
+    c = metrics.compare_periods(
+        reader,
+        m.PeriodComparisonRequest(
+            period_a_start="2023-01-01",
+            period_a_end="2023-12-31",
+            period_b_start="2025-01-01",
+            period_b_end="2025-03-31",
+        ),
+    )
+    assert (c.period_a.total_amount, c.change_amount, c.change_pct) == (D("0.00"), D("8058.25"), None)

@@ -7,13 +7,38 @@ least-privilege, read-only access, with every call audited.
 The design rule, carried over from my [Agentic Reliability Lab](https://github.com/minimascientific/agentic-reliability-lab):
 **the model asks; deterministic code decides what runs and computes every number.**
 
-> **Status: Milestone 01, Financial Analytics MCP Server.** Implemented and tested locally
-> against PostgreSQL 16, and demonstrated with a real MCP client over stdio. **Not yet connected
-> to Claude or any LLM.** That is Milestone 02. All data is **synthetic**: the company
-> "Bristlecone Analytical LLC" and its vendors are fictional. See [Status](#status).
+> **Status: Milestone 02, Conversational BI.** A command-line assistant: Claude picks tools by
+> native tool calling, a real MCP client executes them against the Milestone 01 server, and the
+> answer is checked so that every figure comes from a tool result. Tested end to end with a
+> deterministic model stand-in (94 tests). **Live Claude acceptance tests are written but have
+> not yet been run.** All data is **synthetic**: the company "Bristlecone Analytical LLC" and
+> its vendors are fictional. See [Status](#status).
 
-**Stack:** Python 3.12 · official MCP Python SDK (v2) · PostgreSQL 16 · psycopg 3 · Pydantic ·
+**Stack:** Python 3.12 · Anthropic Claude API (native tool use) · official MCP Python SDK (v2) · PostgreSQL 16 · psycopg 3 · Pydantic ·
 pytest · Docker Compose · GitHub Actions · uv
+
+## Ask a question (Milestone 02)
+
+```bash
+make ask Q="Which month in 2025 had the highest spending, and what drove it?"
+```
+
+```
+<Claude's answer; every figure checked against the tool results>  (output shape shown; no live run recorded yet)
+
+Sources (generated from the tool calls, not by the model):
+- spending_trend(start_date=2025-01-01, end_date=2025-12-31, granularity=month) · finance-metrics/1 · audit run_id=run-…, client_call_id=toolu_…
+- category_breakdown(start_date=2025-01-01, end_date=2025-01-31) · …
+
+[status: answered · run_id: run-… · tool calls: N · model calls: N · tokens: … · …s]
+```
+
+How it works: [architecture, Milestone 02](docs/architecture.md#milestone-02-conversational-bi-claude--mcp).
+The model asks; code decides what runs, enforces budgets, checks every figure, and writes the
+sources. If the period is unclear, it asks. If the request is to change data, it declines: there are
+no write tools, and an invented tool name is refused before it reaches the server. If the audit log
+is down, there is no data. ADRs [0004](docs/adr/0004-agent-owns-the-loop-mcp-client-plus-native-tool-calling.md),
+[0005](docs/adr/0005-figures-must-come-from-tool-results.md), [0006](docs/adr/0006-no-silent-model-fallback.md).
 
 ## What Milestone 01 does
 
@@ -33,9 +58,10 @@ flowchart LR
 | `expense_summary` | Total, count, average, largest, vendors, missing receipts | "What did we spend in 2025?" |
 | `category_breakdown` | Spend per category with share of total | "Where does the money go?" |
 | `spending_trend` | Monthly or quarterly totals with period-over-period change | "Is lab-supply spend rising?" |
+| `compare_periods` (M02) | Two periods' totals with the change in USD and percent | "Software spend 2025 vs 2024?" |
 | `search_transactions` | Individual expenses by date, vendor, category, amount, missing receipt | "Which Q4 expenses have no receipt?" |
 
-All four are annotated `readOnlyHint: true`. Contracts: [docs/architecture.md](docs/architecture.md#mcp-tool-contracts).
+All five are annotated `readOnlyHint: true`. Contracts: [docs/architecture.md](docs/architecture.md#mcp-tool-contracts).
 Metric definitions: [docs/metrics.md](docs/metrics.md).
 
 ## Controls
@@ -65,6 +91,8 @@ make up                   # PostgreSQL 16 (pgvector image) on 127.0.0.1:5442
 make bootstrap            # schema, least-privilege roles, 659 synthetic expenses
 make demo                 # real MCP client -> stdio -> server -> PostgreSQL
 make audit                # see what was recorded
+echo "ANTHROPIC_API_KEY=..." >> .env   # Milestone 02 (or `ant auth login`)
+make ask Q="What was our total spending in 2025?"
 ```
 
 Sample output from a real run: [docs/demo/milestone-01-demo-output.txt](docs/demo/milestone-01-demo-output.txt).
@@ -92,8 +120,9 @@ The server speaks standard MCP over stdio, so any MCP host can launch it. For ex
 ## Tests
 
 ```bash
-make test        # 58 tests: needs PostgreSQL (EIL_TEST_ADMIN_DSN, created by `make up`)
-make test-unit   # without a database: 20 run, 38 database tests skip
+make test        # 94 tests: needs PostgreSQL (EIL_TEST_ADMIN_DSN, created by `make up`); no API key, no cost
+make test-unit   # without a database: 40 run, 54 database tests skip
+make test-live   # 8 live Claude acceptance scenarios: needs an Anthropic credential, costs money
 make lint        # ruff, including bandit security rules
 ```
 
@@ -106,6 +135,10 @@ make lint        # ruff, including bandit security rules
 | `test_audit.py` | Successful, refused and failed calls are all recorded; audit failure fails closed |
 | `test_mcp_e2e.py` | A real MCP client lists the 4 tools, calls each over stdio, and gets refusals for bad input |
 | `test_repo_hygiene.py` | No private-data file types or secrets are tracked |
+| `test_agent_scenarios.py` | The 8 M02 acceptance scenarios through the real loop, MCP client, server and database, with a scripted model |
+| `test_agent_units.py` | Grounding check, MCP→Anthropic tool translation, unknown-tool refusal, budgets, refusals, API errors |
+| `test_claude_request_shape.py` | The exact Messages API request and response handling (mock transport, no network) |
+| `tests/live/` | The same 8 scenarios with real Claude (`make test-live`), figures checked against independent Python |
 
 Each test database is created fresh and dropped afterwards. CI runs the full suite against a
 PostgreSQL 16 service container.
@@ -118,8 +151,9 @@ PostgreSQL 16 service container.
 | 4 MCP tools with validation, structured output, audit | Implemented, locally tested |
 | Demonstration through a real MCP client (stdio) | Demonstrated locally (see demo output) |
 | CI on GitHub Actions (PostgreSQL service, pip-audit, gitleaks) | Passing on PR #1 |
-| Claude with native tool calling via MCP | Planned (Milestone 02) |
-| Conversational BI, pgvector document retrieval, UI | Planned |
+| Claude native tool calling through a real MCP client, budgets, grounding check, audit correlation | Implemented, locally tested with a scripted model (94 tests) |
+| Live Claude acceptance scenarios (8) | Written; **not yet run** (no API credential in the build environment) |
+| Follow-up questions (multi-turn), pgvector document retrieval, UI | Planned |
 | Private Minima Scientific records | Planned; will be imported outside this repository |
 
 Roadmap: [docs/roadmap.md](docs/roadmap.md). Engineering journal: [docs/journal/engineering-journal.md](docs/journal/engineering-journal.md).
@@ -135,6 +169,7 @@ src/eil/
   synthetic.py       seeded synthetic data generator
   db/                schema.sql and bootstrap (roles, grants, data load)
   demo_client.py     MCP client demonstration
+  agent/             M02: loop (budgets, grounding, sources), MCP bridge, Claude client, prompts, CLI
 tests/               unit, database, privilege, audit and end-to-end tests
 docs/                architecture, ADRs, metrics, acceptance tests, security, roadmap, journal
 ```
