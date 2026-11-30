@@ -22,6 +22,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from eil.config import ServerSettings
 from eil.db import bootstrap
+from eil.redact import redact
 from eil.server import ToolRunner
 from tests.fixture_data import FIXTURE
 
@@ -32,9 +33,15 @@ AUDIT_PW = "test-audit-only-not-a-secret"
 
 @dataclass
 class TestDb:
+    __test__ = False  # a fixture type, not a test class
+
     admin_dsn: str
     reader_dsn: str
     audit_dsn: str
+
+    def __repr__(self) -> str:  # pytest prints fixture arguments in tracebacks: never the passwords
+        dsns = f"admin_dsn={self.admin_dsn!r}, reader_dsn={self.reader_dsn!r}, audit_dsn={self.audit_dsn!r}"
+        return redact(f"TestDb({dsns})")
 
     @property
     def settings(self) -> ServerSettings:
@@ -49,6 +56,16 @@ class TestDb:
                 "SELECT tool_name, status, row_count, arguments, error_message, result_sha256"
                 " FROM audit.tool_calls ORDER BY called_at, call_id"
             ).fetchall()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Redact credentials from failure output and captured stdout/stderr/log sections."""
+    report = yield
+    if report.longrepr is not None:
+        report.longrepr = redact(str(report.longrepr))
+    report.sections = [(title, redact(content)) for title, content in report.sections]
+    return report
 
 
 def _make_db(name: str, expenses) -> TestDb:
