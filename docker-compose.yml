@@ -1,0 +1,22 @@
+# Local PostgreSQL for the Enterprise Intelligence Lab. Synthetic data only.
+# Usage: cp .env.example .env (set local passwords), then `make up bootstrap`.
+name: eil
+
+services:
+  db:
+    image: pgvector/pgvector:pg16   # pgvector is preinstalled for the document-retrieval milestone
+    environment:
+      POSTGRES_DB: eil
+      POSTGRES_USER: eil_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+    ports: ["127.0.0.1:5442:5432"]   # loopback only
+    volumes:
+      - eil-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eil_admin -d eil"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  eil-data:
