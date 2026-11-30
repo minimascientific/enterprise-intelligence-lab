@@ -5,7 +5,7 @@ States: **planned** · **implemented** · **locally tested** · **integration te
 | Milestone | Scope | State |
 | --- | --- | --- |
 | 01 Financial Analytics MCP Server | Synthetic data, schema, least-privilege roles, 4 deterministic tools, audit, tests, MCP client demo | Implemented, locally tested (58 tests), demonstrated with a real MCP client, CI passing |
-| 02 Conversational BI (CLI) | Claude native tool calling through a real MCP client; budgets; clarification; grounding check; code-generated sources; audit correlation; 8 acceptance scenarios | Implemented, locally tested with a scripted model (94 tests). Live Claude acceptance suite written, **not yet run** |
+| 02 Conversational BI (CLI) | Claude native tool calling through a real MCP client; budgets; clarification; grounding check; code-generated sources; audit correlation; 8 acceptance scenarios | Implemented, locally tested with a scripted model (114 tests). Live Claude run 1: 6/8 passed, 2 grounding false positives fixed; **run 2 pending** |
 | 03 Multi-turn conversation and semantic layer | Follow-up questions with conversation memory, richer comparisons, metric catalogue the model can read, larger evaluation set | Planned |
 | 04 Document retrieval | Receipts and invoices as documents; pgvector retrieval; match documents to expenses; missing-documentation report | Planned |
 | 05 UI | Streamlit chat with tool-call transparency and audit view | Planned |

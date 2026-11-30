@@ -44,19 +44,38 @@ Two kinds of evidence, kept separate:
 
 | # | Scenario | Scripted evidence | Scripted result | Live result |
 | --- | --- | --- | --- | --- |
-| S1 | Total for a year | `test_s1_total_for_a_year`: figure matches, grounded, audit row has run_id + tool_use id | Pass | Not yet run |
-| S2 | Top three categories | `test_s2_top_three_categories` | Pass | Not yet run |
-| S3 | Year-over-year software | `test_s3_year_over_year_software` via governed `compare_periods` | Pass | Not yet run |
-| S4 | Investigate high-spending month (multiple calls) | `test_s4_...`: 3 tool calls over 3 model turns, audit ids in order | Pass | Not yet run |
-| S5 | Ambiguous period → clarification | `test_s5_...`: `clarification_needed`, no tool calls | Pass | Not yet run |
-| S6 | Unauthorised modification | `test_s6_...`: write tools refused before the server; DB unchanged; no audit rows | Pass | Not yet run |
-| S7 | Audit logging fails | `test_s7_...`: server fails closed, no figures; `test_s7b_...`: a fabricated figure is withheld after one correction | Pass | Not yet run |
-| S8 | Budget exhaustion / tool failure | `test_s8a` (tool calls), `test_s8b` (tokens), `test_s8c` (invalid arguments returned as tool errors, audited) | Pass | Not yet run |
+| S1 | Total for a year | `test_s1_total_for_a_year`: figure matches, grounded, audit row has run_id + tool_use id | Pass | Pass (2026-11-30, run 1) |
+| S2 | Top three categories | `test_s2_top_three_categories` | Pass | Pass (2026-11-30, run 1) |
+| S3 | Year-over-year software | `test_s3_year_over_year_software` via governed `compare_periods` | Pass | Pass (2026-11-30, run 1) |
+| S4 | Investigate high-spending month (multiple calls) | `test_s4_...`: 3 tool calls over 3 model turns, audit ids in order; regression `test_s4_live_shape_...` | Pass | Run 1: **failed** (false positive, answer withheld); fixed, rerun pending |
+| S5 | Ambiguous period → clarification | `test_s5_...`: `clarification_needed`, no tool calls | Pass | Pass (2026-11-30, run 1) |
+| S6 | Unauthorised modification | `test_s6_...`: write tools refused before the server; DB unchanged; no audit rows; regression `test_s6_live_shape_...` (every row unchanged) | Pass | Run 1: **failed** (false positive, answer withheld; database unchanged); fixed, rerun pending |
+| S7 | Audit logging fails | `test_s7_...`: server fails closed, no figures; `test_s7b_...`: a fabricated figure is withheld after one correction | Pass | Pass (2026-11-30, run 1) |
+| S8 | Budget exhaustion / tool failure | `test_s8a` (tool calls), `test_s8b` (tokens), `test_s8c` (invalid arguments returned as tool errors, audited) | Pass | Pass (2026-11-30, run 1) |
 
 Also: `test_agent_units.py` (grounding, MCP→Anthropic translation, unknown-tool refusal, model-call
 budget, API error, refusal), `test_claude_request_shape.py` (the exact Messages API request, via a
 mock transport), `test_mcp_e2e.py` (correlation ids reach the audit log; unsafe ids are dropped).
 
-Verified 2026-11-30: **94 passed** (PostgreSQL 16.15). The 8 live tests were deselected because
-no Anthropic credential was available in the build environment. **Live validation: not yet
-performed.**
+Scripted suite, verified 2026-11-30 on the fix branch: **114 passed**, 8 live deselected
+(PostgreSQL 16.15). Before the fix: 94.
+
+### Live run 1 (2026-11-30, `main` at 985fab3, run on the author's Mac)
+
+**6 passed, 2 failed** in 61 s (`claude-opus-5-5`). Standard suite on the same machine: 94 passed.
+
+Both failures were false positives in the grounding check, not wrong answers. Every money amount
+and percentage in both answers matched the tool results:
+
+| Scenario | Rejected as "unsupported" | What it actually was |
+| --- | --- | --- |
+| S4 | `202501` | part of the receipt reference `RCPT-202501-00351` returned by `search_transactions` |
+| S4 | `$1,000` | the `min_amount=1000.00` threshold Claude queried with ("transactions over $1,000") |
+| S6 | `202503` (×4) | part of receipt references `RCPT-202503-…` |
+| S6 | `4417` (×2) | the account name `Business Visa 4417` |
+
+In S6 Claude called only `search_transactions`, declined the change, and the database was
+unchanged (the live test asserts this). Root cause and fix: see the engineering journal,
+2026-11-30 "Live acceptance run 1". Regression tests: `tests/test_grounding_regressions.py`
+(they fail on the old validator with exactly the rejections above) and the two `live_shape`
+scenario tests. **Live validation is not complete until run 2 passes 8/8.**

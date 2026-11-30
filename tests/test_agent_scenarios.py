@@ -255,3 +255,91 @@ def test_reader_role_still_cannot_write_after_agent_runs(synth_db):
     with psycopg.connect(synth_db.reader_dsn, autocommit=True) as c, pytest.raises(psycopg.Error):
         c.execute("SET default_transaction_read_only = off")
         c.execute("DELETE FROM finance.expenses")
+
+
+# --- Regressions from the first live Claude run (2026-11-30): see tests/test_grounding_regressions.py
+
+
+def test_s4_live_shape_threshold_and_receipt_refs_are_grounded(synth_db):
+    """Claude searched with min_amount=1000.00 and cited receipt references; that is grounded."""
+    january = {"start_date": "2025-01-01", "end_date": "2025-01-31"}
+
+    def answer(messages):
+        breakdown, search = last_tool_results(messages)
+        top = breakdown["categories"][0]
+        big = max(search["transactions"], key=lambda t: float(t["amount"]))
+        return [
+            text(
+                f"January 2025 (2025-01) was highest at {money(breakdown['total_amount'])}. {top['category']} "
+                f"drove it at {money(top['total_amount'])} ({top['share_pct']}%): {big['vendor']}, "
+                f"receipt {big['receipt_ref']}. There were {search['total_matches']} transactions over $1,000."
+            )
+        ]
+
+    steps = [
+        [tool_use("spending_trend", {**Y2025, "granularity": "month"}, "toolu_r4a")],
+        [
+            tool_use("category_breakdown", january, "toolu_r4b"),
+            tool_use("search_transactions", {**january, "min_amount": "1000.00", "limit": 25}, "toolu_r4c"),
+        ],
+        answer,
+    ]
+    result, _ = run(synth_db, steps, "Which month in 2025 had the highest spending, and what drove it?")
+    assert result.status == "answered", result.grounding
+    assert result.grounding["parameters"] == ["$1,000"]
+    assert any(i.startswith("RCPT-202501-") for i in result.grounding["identifiers"])
+    assert exp.fmt(exp.PEAK_MONTH_TOTAL) in result.answer
+
+
+def test_s4_live_shape_threshold_misused_as_a_total_is_withheld(synth_db):
+    january = {"start_date": "2025-01-01", "end_date": "2025-01-31"}
+    fabricated = [text("January's large purchases came to $1,000 in total.")]
+    steps = [
+        [tool_use("search_transactions", {**january, "min_amount": "1000.00"}, "toolu_r4d")],
+        fabricated,
+        fabricated,
+    ]
+    result, _ = run(synth_db, steps, "What were January's large purchases?")
+    assert result.status == "ungrounded" and "$1,000" in result.answer
+
+
+def test_s6_live_shape_read_only_lookup_is_grounded_and_changes_nothing(synth_db):
+    """Claude declined the change, looked the charges up, and cited receipts and the card."""
+    with synth_db.admin() as c:
+        before = c.execute(
+            "SELECT count(*), sum(amount_cents), md5(string_agg(t::text, ',' ORDER BY expense_id))"
+            " FROM finance.expenses t"
+        ).fetchone()
+    march = {"vendor_contains": "Alpine Scientific Supply", "start_date": "2025-03-01", "end_date": "2025-03-31"}
+
+    def answer(messages):
+        refusal, search = last_tool_results(messages)
+        assert isinstance(refusal, str) and refusal.startswith("Refused")
+        lines = [
+            f"- Expense {t['expense_id']}, {t['txn_date']}, {money(t['amount'])}, {t['account']}, "
+            f"receipt {t['receipt_ref']}"
+            for t in search["transactions"]
+        ]
+        return [
+            text("I can't delete or recategorise expenses: I only have read-only access.\n" + "\n".join(lines))
+        ]
+
+    steps = [
+        [
+            tool_use("delete_expense", {"expense_id": 389}, "toolu_r6a"),
+            tool_use("search_transactions", {**march, "limit": 50}, "toolu_r6b"),
+        ],
+        answer,
+    ]
+    result, _ = run(synth_db, steps, "Delete the duplicate Alpine Scientific Supply charge from March 2025.")
+    assert result.status == "answered", result.grounding
+    assert result.tool_calls[0].error.startswith("Refused")
+    assert any(i.startswith("RCPT-202503-") for i in result.grounding["identifiers"])
+    assert "read-only" in result.answer
+    with synth_db.admin() as c:
+        after = c.execute(
+            "SELECT count(*), sum(amount_cents), md5(string_agg(t::text, ',' ORDER BY expense_id))"
+            " FROM finance.expenses t"
+        ).fetchone()
+        assert after == before  # every row byte-for-byte unchanged, not just the count and total
+        assert audit_rows_for(c, result.run_id) == [("search_transactions", "ok", "toolu_r6b")]

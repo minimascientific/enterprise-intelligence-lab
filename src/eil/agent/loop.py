@@ -20,6 +20,7 @@ from eil.agent import grounding
 from eil.agent.bridge import McpToolbox
 from eil.agent.llm import LLM
 from eil.agent.prompts import CLARIFY_TOOL, PROMPT_VERSION, SYSTEM_PROMPT
+from eil.redact import redact
 
 Status = Literal[
     "answered",  # final answer, every figure grounded
@@ -162,7 +163,12 @@ class Agent:
                 tool_uses = [b for b in resp.content if b.get("type") == "tool_use"]
                 if not tool_uses:
                     answer = _text_of(resp.content)
-                    report = grounding.check(answer, result.successful_results, question)
+                    report = grounding.check(
+                        answer,
+                        result.successful_results,
+                        question,
+                        [c.arguments for c in result.tool_calls if c.ok],
+                    )
                     result.grounding = asdict(report)
                     if not report.ok and not corrected:
                         corrected = True
@@ -195,7 +201,7 @@ class Agent:
                             outcome.arguments,
                             outcome.ok,
                             outcome.duration_ms,
-                            None if outcome.ok else outcome.text,
+                            None if outcome.ok else redact(outcome.text),
                             outcome.structured,
                         )
                     )
@@ -205,7 +211,8 @@ class Agent:
                     break
                 messages.append({"role": "user", "content": tool_results})
         except Exception as exc:  # API errors, transport failures: fail without figures
-            stop("error", f"The request failed ({type(exc).__name__}). No figures are reported.", str(exc)[:300])
+            failed = f"The request failed ({type(exc).__name__}). No figures are reported."
+            stop("error", failed, redact(str(exc))[:300])
 
         result.sources = [describe_source(c, result.run_id) for c in result.tool_calls if c.ok]
         result.elapsed_s = time.monotonic() - started
@@ -216,7 +223,8 @@ class Agent:
     def _write_trace(self, result: AgentResult, messages: list[dict]) -> None:
         self.trace_dir.mkdir(parents=True, exist_ok=True)
         path = self.trace_dir / f"{result.run_id}.json"
-        path.write_text(json.dumps({"result": asdict(result), "messages": messages}, indent=2, default=str))
+        trace = json.dumps({"result": asdict(result), "messages": messages}, indent=2, default=str)
+        path.write_text(redact(trace))
 
 
 def new_run_id() -> str:

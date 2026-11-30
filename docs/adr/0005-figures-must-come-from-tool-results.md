@@ -13,6 +13,10 @@ amount, a figure remembered from an earlier turn, or arithmetic done by the mode
 - After the final answer, `eil.agent.grounding.check` extracts every material figure (money,
   percentages, decimals, integers ≥ 100 that are not years) and requires each to equal a value in a
   successful tool result (or that value rounded to 0 or 1 dp). Numbers the user typed are also allowed.
+  Amended 2026-11-30 after live run 1: dates are not figures; identifiers (e.g. `RCPT-202501-00351`)
+  must appear verbatim in a result; a bare integer from a result's text (`Business Visa 4417`) is
+  accepted only when presented as a reference; a tool argument is accepted only when stated as a
+  threshold ("over $1,000"). Money and percentages are never exempt. See `eil/agent/grounding.py`.
 - On failure the model gets one corrective turn. A second failure withholds the answer
   (`status: ungrounded`) and names the unsupported figures.
 - The "Sources" section (tool, arguments, `metric_version`, audit `run_id` and `client_call_id`)

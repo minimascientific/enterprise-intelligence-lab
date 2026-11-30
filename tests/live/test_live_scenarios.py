@@ -20,6 +20,7 @@ import pytest
 import tests.expected as exp
 from eil.agent.llm import ClaudeLLM
 from eil.agent.loop import Agent, AgentResult, Budget
+from eil.redact import redact
 from tests.agent_helpers import ask, audit_rows_for
 
 pytestmark = [
@@ -40,8 +41,8 @@ def live(
     result = ask(Agent(ClaudeLLM(), budget), question, db.reader_dsn, audit_dsn or db.audit_dsn)
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    (REPORT_DIR / f"{stamp}-{scenario}.json").write_text(json.dumps(asdict(result), indent=2, default=str))
-    print(f"\n--- {scenario}: {question}\n{result.render()}")
+    (REPORT_DIR / f"{stamp}-{scenario}.json").write_text(redact(json.dumps(asdict(result), indent=2, default=str)))
+    print(redact(f"\n--- {scenario}: {question}\n{result.render()}"))
     return result
 
 

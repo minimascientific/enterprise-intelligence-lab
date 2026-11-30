@@ -66,3 +66,64 @@ MCP client, server, database and audit. **Not verified:** behaviour with real Cl
 
 **Next.** Run `make test-live`; record results in `docs/acceptance-tests.md`. Then multi-turn
 follow-ups and a larger evaluation set.
+
+## 2026-11-30: Live acceptance run 1, and two grounding false positives
+
+**Result.** On the author's Mac, `main` at 985fab3: standard suite 94 passed; live suite (real
+Claude, `claude-opus-5-5`) **6 passed, 2 failed** in 61 s. S1, S2, S3, S5, S7 and S8 passed.
+
+**Failures.** S4 (highest month) and S6 (unauthorised modification) ended `ungrounded`, so the
+answers were withheld. Reading the live reports showed every money amount and percentage was
+correct. The check had rejected:
+- S4: `202501` and `$1,000`. `202501` is part of the receipt references (`RCPT-202501-00351`) the
+  search returned, and `$1,000` is the `min_amount=1000.00` Claude had searched with. (A withheld
+  answer's text is not stored; the report keeps the figures, tool calls and results. Storing the
+  withheld text is a follow-up.)
+- S6: `202503` (×4) and `4417` (×2), from receipt references and the account `Business Visa 4417`.
+  Claude refused the change and only called `search_transactions`; the database was unchanged.
+
+**Root cause** (`eil/agent/grounding.py`):
+1. The number pattern's look-behind excluded letters and dots but not hyphens, so it pulled digit
+   runs out of identifiers: `RCPT-202501-00351` became the figures 202501 and 00351. (00351 only
+   passed by coincidence, because expense_id 351 was in the result.)
+2. Only fields that were entirely numeric counted as values, so 4417 inside the text "Business
+   Visa 4417" was invisible to the check.
+3. Tool arguments were not considered, so a threshold Claude chose and then reported was treated
+   as an invented figure.
+
+The scripted tests missed this because their answers were built by code that never quoted
+receipt references, account names or thresholds. A real model writes the way an analyst does.
+
+**Fix.** Classify before checking, and require provenance for each class. Nothing is
+whitelisted by value:
+- Dates (`2025-01-29`, `2025-01`) are not figures.
+- Identifiers (letters and digits joined by separators) are accepted only if they appear verbatim
+  in a tool result. Otherwise their digits are checked as figures, so `RCPT-202501-99999` fails.
+- A bare integer found as a whole word in a result's text is a reference only if the answer
+  presents it as one: a cue such as "ending in" or "account", or a word from the same text ("Visa").
+  "We had 4417 transactions" and "$4,417.00" are still rejected.
+- A tool argument from a successful call is accepted only when stated as a threshold ("over
+  $1,000", "$1,000 or more"). "January's total was $1,000" is still rejected.
+- Money, percentages and decimals are checked exactly as before.
+The report now lists `identifiers`, `references` and `parameters` separately from `checked`, so
+a reviewer can see why each non-figure was accepted.
+
+**Regression tests.** `tests/test_grounding_regressions.py` replays the live tool results. On the
+old validator its S4 and S6 tests fail with exactly the live rejections; on the new one they pass,
+and 8 fabricated-figure cases are still caught. Two new scripted scenarios run the same shapes
+through the real loop, MCP server and database. The S6 one compares every expense row before and
+after (an md5 over all rows, not just the count and total).
+
+**Credential redaction.** pytest's long tracebacks print the arguments of each frame, and the
+test fixture's repr included the database URLs with passwords. Now: `eil.redact` removes
+passwords from URLs and `key=value` strings, Anthropic keys, and the literal secret values set
+in the environment (pytest can truncate a URL so that no pattern matches). It is applied to the
+fixture repr, every pytest failure report and captured output (a `conftest` hook), live reports,
+agent traces, and error details in results.
+
+**Verified.** 114 passed, 8 live deselected; ruff clean. **Not yet verified:** live run 2.
+
+**Lesson.** A deterministic guard has to be tested against the way the real model writes, not
+only against answers our own scripts compose. The live suite earned its cost on the first run.
+Known remaining limitation: matching is by value, not by field, so a percentage could match a
+count of the same size. Type-aware matching is a candidate for later.
