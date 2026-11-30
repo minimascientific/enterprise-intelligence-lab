@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint and full test suite against PostgreSQL 16
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: eil_admin
+          POSTGRES_PASSWORD: test-ci-throwaway-admin
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U eil_admin" --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      EIL_TEST_ADMIN_DSN: postgresql://eil_admin:test-ci-throwaway-admin@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Lint (ruff, including bandit security rules)
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Tests (validation, metrics, privileges, audit, MCP end to end, repo hygiene)
+        run: uv run pytest -v
+
+  security:
+    name: Dependency audit and secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+      - name: Audit locked dependencies for known vulnerabilities
+        run: |
+          uv export --locked --no-dev --no-hashes --no-emit-project > /tmp/requirements.txt
+          uvx pip-audit --strict -r /tmp/requirements.txt
+      - name: Scan history for committed secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

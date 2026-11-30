@@ -1,0 +1,221 @@
+$ uv run eil-demo
+
+=== tools/list
+[
+  {
+    "name": "expense_summary",
+    "read_only": true
+  },
+  {
+    "name": "category_breakdown",
+    "read_only": true
+  },
+  {
+    "name": "spending_trend",
+    "read_only": true
+  },
+  {
+    "name": "search_transactions",
+    "read_only": true
+  }
+]
+
+=== tools/call expense_summary {"start_date": "2025-01-01", "end_date": "2025-12-31"}
+{
+  "currency": "USD",
+  "metric_version": "finance-metrics/1",
+  "source": "finance.expenses",
+  "start_date": "2025-01-01",
+  "end_date": "2025-12-31",
+  "category": null,
+  "transaction_count": 332,
+  "total_amount": "148648.75",
+  "average_amount": "447.74",
+  "largest_amount": "10227.73",
+  "vendor_count": 24,
+  "missing_receipt_count": 19,
+  "missing_receipt_amount": "3687.05"
+}
+
+=== tools/call category_breakdown {"start_date": "2025-01-01", "end_date": "2025-12-31"}
+{
+  "currency": "USD",
+  "metric_version": "finance-metrics/1",
+  "source": "finance.expenses",
+  "start_date": "2025-01-01",
+  "end_date": "2025-12-31",
+  "total_amount": "148648.75",
+  "categories": [
+    {
+      "category": "Lab Supplies",
+      "transaction_count": 99,
+      "total_amount": "61304.84",
+      "share_pct": "41.24"
+    },
+    {
+      "category": "Rent",
+      "transaction_count": 12,
+      "total_amount": "30240.00",
+      "share_pct": "20.34"
+    },
+    {
+      "category": "Equipment",
+      "transaction_count": 3,
+      "total_amount": "18381.64",
+      "share_pct": "12.37"
+    },
+    {
+      "category": "Shipping",
+      "transaction_count": 73,
+      "total_amount": "12389.67",
+      "share_pct": "8.33"
+    },
+    {
+      "category": "Professional Services",
+      "transaction_count": 6,
+      "total_amount": "5107.70",
+      "share_pct": "3.44"
+    },
+    {
+      "category": "Travel",
+      "transaction_count": 12,
+      "total_amount": "3885.41",
+      "share_pct": "2.61"
+    },
+    {
+      "category": "Utilities",
+      "transaction_count": 24,
+      "total_amount": "3813.84",
+      "share_pct": "2.57"
+    },
+    {
+      "category": "Software & Subscriptions",
+      "transaction_count": 36,
+      "total_amount": "3144.00",
+      "share_pct": "2.12"
+    },
+    {
+      "category": "Marketing",
+      "transaction_count": 2,
+      "total_amount": "3016.60",
+      "share_pct": "2.03"
+    },
+    {
+      "category": "Insurance",
+      "transaction_count": 4,
+      "total_amount": "2450.00",
+      "share_pct": "1.65"
+    },
+    {
+      "category": "Meals",
+      "transaction_count": 55,
+      "total_amount": "2394.24",
+      "share_pct": "1.61"
+    },
+    {
+      "category": "Training",
+      "transaction_count": 3,
+      "total_amount": "2365.58",
+      "share_pct": "1.59"
+    },
+    {
+      "category": "Office Supplies",
+      "transaction_count": 3,
+      "total_amount": "155.23",
+      "share_pct": "0.10"
+    }
+  ]
+}
+
+=== tools/call spending_trend {"start_date": "2025-01-01", "end_date": "2025-12-31", "granularity": "quarter"}
+{
+  "currency": "USD",
+  "metric_version": "finance-metrics/1",
+  "source": "finance.expenses",
+  "start_date": "2025-01-01",
+  "end_date": "2025-12-31",
+  "granularity": "quarter",
+  "category": null,
+  "periods": [
+    {
+      "period_start": "2025-01-01",
+      "is_partial": false,
+      "transaction_count": 78,
+      "total_amount": "41924.97",
+      "change_pct": null
+    },
+    {
+      "period_start": "2025-04-01",
+      "is_partial": false,
+      "transaction_count": 94,
+      "total_amount": "38240.67",
+      "change_pct": "-8.79"
+    },
+    {
+      "period_start": "2025-07-01",
+      "is_partial": false,
+      "transaction_count": 80,
+      "total_amount": "36096.14",
+      "change_pct": "-5.61"
+    },
+    {
+      "period_start": "2025-10-01",
+      "is_partial": false,
+      "transaction_count": 80,
+      "total_amount": "32386.97",
+      "change_pct": "-10.28"
+    }
+  ]
+}
+
+=== tools/call search_transactions {"start_date": "2025-10-01", "end_date": "2025-12-31", "missing_receipt_only": true, "limit": 5}
+{
+  "currency": "USD",
+  "metric_version": "finance-metrics/1",
+  "source": "finance.expenses",
+  "total_matches": 2,
+  "returned": 2,
+  "truncated": false,
+  "transactions": [
+    {
+      "expense_id": 654,
+      "txn_date": "2025-12-19",
+      "vendor": "TransRocky Freight",
+      "category": "Shipping",
+      "account": "Business Visa 4417",
+      "amount": "659.61",
+      "description": "Sample shipment",
+      "receipt_ref": null
+    },
+    {
+      "expense_id": 618,
+      "txn_date": "2025-11-08",
+      "vendor": "Alpine Scientific Supply",
+      "category": "Lab Supplies",
+      "account": "Business Visa 4417",
+      "amount": "1293.56",
+      "description": "Buffer solutions",
+      "receipt_ref": null
+    }
+  ]
+}
+Tool 'search_transactions' failed: 'Error executing tool search_transactions: Invalid input. limit: Input should be less than or equal to 200'
+
+=== tools/call search_transactions {"limit": 5000}  -> REFUSED
+Error executing tool search_transactions: Invalid input. limit: Input should be less than or equal to 200
+Tool 'expense_summary' failed: "Error executing tool expense_summary: Invalid input. Unknown category 'Snacks'. Known categories: Equipment, Insurance, Lab Supplies, Marketing, Meals, Office Supplies, Professional Services, Rent, Shipping, Software & Subscriptions, Training, Travel, Utilities"
+
+=== tools/call expense_summary {"start_date": "2025-01-01", "end_date": "2025-12-31", "category": "Snacks"}  -> REFUSED
+Error executing tool expense_summary: Invalid input. Unknown category 'Snacks'. Known categories: Equipment, Insurance, Lab Supplies, Marketing, Meals, Office Supplies, Professional Services, Rent, Shipping, Software & Subscriptions, Training, Travel, Utilities
+
+$ make audit
+    t     |      tool_name      |    status     | row_count | duration_ms |     sha      |                        err                         
+----------+---------------------+---------------+-----------+-------------+--------------+----------------------------------------------------
+ 14:56:21 | expense_summary     | ok            |       332 |           9 | 95590f59b13e | 
+ 14:56:21 | category_breakdown  | ok            |        13 |           7 | 807b193d11c6 | 
+ 14:56:21 | spending_trend      | ok            |         4 |           7 | c1f6753d8438 | 
+ 14:56:21 | search_transactions | ok            |         2 |           8 | be3eac0825a8 | 
+ 14:56:21 | search_transactions | invalid_input |           |           0 |              | Invalid input. limit: Input should be less than or
+ 14:56:21 | expense_summary     | invalid_input |           |           6 |              | Unknown category 'Snacks'. Known categories: Equip
+(6 rows)
+
