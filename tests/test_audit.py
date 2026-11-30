@@ -70,7 +70,7 @@ def test_internal_error_is_audited_and_not_leaked(fixture_db, runner):
 
 def test_audit_failure_fails_closed(fixture_db):
     bad = ToolRunner(ServerSettings(reader_dsn=fixture_db.reader_dsn, audit_dsn=fixture_db.reader_dsn))
-    with pytest.raises(Exception):  # noqa: B017 - reader role cannot insert audit rows
+    with pytest.raises(ToolError, match="Audit log unavailable"):  # reader role cannot insert audit rows
         bad.run(
             "expense_summary",
             {"start_date": "2025-01-01", "end_date": "2025-01-31"},

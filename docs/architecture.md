@@ -109,3 +109,80 @@ before it reaches the runner, and is therefore not audited. That gap is recorded
 The difference: a PLC's program is the whole behaviour. Here, the *choice* of which tool to
 call (Milestone 02 onwards) is probabilistic, so the guarantees have to hold for every possible
 choice. That is why they live in the database and the tool layer, not in a prompt.
+
+---
+
+# Milestone 02: Conversational BI (Claude + MCP)
+
+## Components added
+
+| Component | Responsibility | Trust |
+| --- | --- | --- |
+| `eil.agent.cli` (`eil-ask`) | Command-line entry point, budgets from flags | Deterministic |
+| `eil.agent.loop.Agent` | The loop: budgets, tool execution, clarification, grounding, sources, trace | Deterministic |
+| `eil.agent.bridge.McpToolbox` | MCP client: discover tools (read-only only), translate to Anthropic format, call with correlation `_meta` | Deterministic |
+| `eil.agent.llm.ClaudeLLM` | One Messages API request per step (`claude-opus-5-5`, adaptive thinking, effort `medium`) | Untrusted output |
+| `eil.agent.grounding` | Checks every material figure in the answer against tool results | Deterministic |
+| `eil.agent.prompts` | Versioned system prompt (`fin-analyst/1`) and the local `ask_clarification` tool | Configuration |
+| MCP server (M01) | Unchanged controls; adds `compare_periods` and stores `run_id` / `client_call_id` | Deterministic |
+
+## Data flow
+
+```mermaid
+sequenceDiagram
+    participant U as User (CLI)
+    participant A as Agent loop
+    participant C as Claude (Messages API)
+    participant M as MCP client
+    participant S as eil-mcp server
+    participant DB as PostgreSQL
+    A->>M: tools/list
+    M->>S: tools/list
+    S-->>A: 5 tools + JSON Schemas (read-only)
+    U->>A: question
+    loop until answer, clarification or a budget is hit
+        A->>C: system + tools (translated) + messages
+        C-->>A: tool_use blocks (or final text)
+        A->>M: tools/call name, args, _meta {eil.run_id, eil.client_call_id = tool_use.id}
+        M->>S: JSON-RPC over stdio
+        S->>DB: validate → fixed SQL (eil_reader) → audit row (eil_audit_writer)
+        S-->>A: structuredContent or isError
+        A->>C: tool_result blocks (JSON)
+    end
+    A->>A: grounding check (one correction allowed) and sources built from the calls
+    A-->>U: answer + sources + status, run_id, tokens
+```
+
+## MCP vs native tool calling: two halves of one mechanism
+
+| | MCP (Model Context Protocol) | Native tool calling (Messages API) |
+| --- | --- | --- |
+| What it is | A protocol between an AI *host* and a *tool server* | A feature of one model API |
+| Defines | How tools are discovered (`tools/list`), invoked (`tools/call`) and described (JSON Schema, annotations, structured output) | How a model is *told* about tools (`tools`) and how it *asks* to use one (`tool_use` block, `tool_result` reply) |
+| Who executes | The MCP server | Nobody: the model only asks; the application must execute |
+| Portability | Any MCP host (Claude Desktop, Claude Code, our agent) can use the same server | Specific to the model API |
+| Here | `eil-mcp` owns data access, validation, privileges and audit | Claude chooses tools and arguments and writes the answer |
+
+The agent is the adapter: MCP tool definitions become Anthropic tool definitions, Claude's
+`tool_use` becomes an MCP `tools/call`, and MCP `structuredContent` becomes a `tool_result`.
+
+## Budgets and stop conditions
+
+| Limit | Default | When hit |
+| --- | --- | --- |
+| Model calls | 8 | `budget_exhausted`, no figures |
+| Tool calls | 8 | `budget_exhausted`, no figures |
+| Tokens (input + output, whole run) | 150,000 | `budget_exhausted` |
+| Wall-clock | 180 s (plus 30 s per MCP call, 120 s per API call) | `budget_exhausted` / `error` |
+
+Other outcomes: `answered`, `clarification_needed` (the model called `ask_clarification`),
+`tool_failure` (tools were attempted and none succeeded), `ungrounded` (answer withheld),
+`model_refused`, `error`.
+
+## Correlation
+
+Every agent run has a `run_id`. Each MCP call carries `_meta = {"eil.run_id": run_id,
+"eil.client_call_id": <Claude's tool_use id>}`. The server validates both (`^[A-Za-z0-9_.:-]{1,64}$`;
+anything else is dropped, and the call is still audited) and stores them in `audit.tool_calls`.
+The agent writes a full trace (`runs/<run_id>.json`, git-ignored) with the messages, tool calls,
+usage and grounding report. `make audit-run RUN_ID=...` shows the server-side rows for one run.

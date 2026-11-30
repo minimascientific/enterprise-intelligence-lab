@@ -42,14 +42,16 @@ class AuditLogger:
         row_count: int | None = None,
         result_hash: str | None = None,
         error_message: str | None = None,
+        run_id: str | None = None,
+        client_call_id: str | None = None,
     ) -> uuid.UUID:
         call_id = uuid.uuid4()
         safe_args = json.loads(json.dumps(arguments, default=str))
         with psycopg.connect(self.dsn, autocommit=True) as conn:
             conn.execute(
                 "INSERT INTO audit.tool_calls (call_id, server_name, tool_name, arguments, status,"
-                " row_count, result_sha256, duration_ms, error_message)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                " row_count, result_sha256, duration_ms, error_message, run_id, client_call_id)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     call_id,
                     self.server_name,
@@ -60,6 +62,8 @@ class AuditLogger:
                     result_hash,
                     duration_ms,
                     (error_message or "")[:500] or None,
+                    run_id,
+                    client_call_id,
                 ),
             )
         return call_id

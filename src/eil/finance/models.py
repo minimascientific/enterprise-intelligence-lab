@@ -58,6 +58,20 @@ class SpendingTrendRequest(DateRange):
     category: CategoryName | None = None
 
 
+class PeriodComparisonRequest(_Strict):
+    period_a_start: date
+    period_a_end: date
+    period_b_start: date
+    period_b_end: date
+    category: CategoryName | None = None
+
+    @model_validator(mode="after")
+    def _ranges(self):
+        _check_range(self.period_a_start, self.period_a_end)
+        _check_range(self.period_b_start, self.period_b_end)
+        return self
+
+
 class TransactionSearchRequest(_Strict):
     start_date: date | None = None
     end_date: date | None = None
@@ -126,6 +140,21 @@ class SpendingTrend(_Result):
     granularity: Literal["month", "quarter"]
     category: str | None
     periods: list[TrendPoint]
+
+
+class PeriodTotal(BaseModel):
+    start_date: date
+    end_date: date
+    transaction_count: int
+    total_amount: Money
+
+
+class PeriodComparison(_Result):
+    category: str | None
+    period_a: PeriodTotal
+    period_b: PeriodTotal
+    change_amount: Money = Field(description="period_b total minus period_a total")
+    change_pct: Decimal | None = Field(description="100 * change / period_a total, 2 dp; null if period_a is 0")
 
 
 class Transaction(BaseModel):

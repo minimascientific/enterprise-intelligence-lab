@@ -176,6 +176,36 @@ def spending_trend(conn: psycopg.Connection, req: m.SpendingTrendRequest) -> m.S
     )
 
 
+COMPARE_SQL = """
+SELECT count(*) AS n, coalesce(sum(amount_cents), 0) AS total
+FROM finance.expenses
+WHERE txn_date BETWEEN %(start)s AND %(end)s
+  AND (%(cid)s::smallint IS NULL OR category_id = %(cid)s::smallint)
+"""
+
+
+def compare_periods(conn: psycopg.Connection, req: m.PeriodComparisonRequest) -> m.PeriodComparison:
+    cid = _category_id(conn, req.category)
+    totals = []
+    for start, end in ((req.period_a_start, req.period_a_end), (req.period_b_start, req.period_b_end)):
+        n, total = conn.execute(COMPARE_SQL, {"start": start, "end": end, "cid": cid}).fetchone()
+        totals.append((start, end, n, int(total)))
+    (_, _, _, a_total), (_, _, _, b_total) = totals
+    change_pct = None
+    if a_total:
+        change_pct = (Decimal(100) * (b_total - a_total) / a_total).quantize(CENT, rounding=ROUND_HALF_UP)
+    period_a, period_b = (
+        m.PeriodTotal(start_date=s, end_date=e, transaction_count=n, total_amount=usd(t)) for s, e, n, t in totals
+    )
+    return m.PeriodComparison(
+        category=_canonical_category(conn, cid),
+        period_a=period_a,
+        period_b=period_b,
+        change_amount=usd(b_total - a_total),
+        change_pct=change_pct,
+    )
+
+
 SEARCH_BASE = sql.SQL("""
 SELECT e.expense_id, e.txn_date, v.name AS vendor, c.name AS category, a.name AS account,
        e.amount_cents, e.description, e.receipt_ref, count(*) OVER () AS total_matches

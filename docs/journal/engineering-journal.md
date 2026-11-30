@@ -36,3 +36,33 @@ refuses 2 invalid calls, and all 6 calls appear in `audit.tool_calls`.
 
 **Next.** Milestone 02: Claude as the MCP client with native tool calling, plus an evaluation
 set of business questions with expected figures from these tools.
+
+## 2026-11-30: Milestone 02, Conversational BI (CLI)
+
+**Objective.** A business user asks a question in plain English. Claude chooses MCP tools through
+native tool calling, the MCP server runs governed SQL, and Claude answers with figures that can be
+traced to tool results.
+
+**Built.** `eil-ask` CLI; the agent loop (budgets, clarification tool, grounding check with one
+correction, code-generated sources, JSON traces); MCP→Anthropic tool translation; correlation
+ids in MCP `_meta` stored in `audit.tool_calls`; governed `compare_periods` tool; clear fail-closed
+error when the audit write fails; ADRs 0004–0006.
+
+**Verified.** 2026-11-30, locally: 94 tests passed (PostgreSQL 16.15, Python 3.12, mcp 2.3.0,
+anthropic 2.14.0), ruff clean. The 8 acceptance scenarios pass with a scripted model through the real
+MCP client, server, database and audit. **Not verified:** behaviour with real Claude. The live suite
+(8 tests) exists but no API credential was available in the build environment.
+
+**Problems and decisions.**
+- *Comparisons need arithmetic.* Rather than let the model subtract, `compare_periods` returns the
+  change, so the grounding check can stay strict (ADR 0005).
+- *Number extraction.* `2025,` was first read as a figure because the regex allowed a trailing
+  comma. Fixed with a proper thousands-group pattern, and a test now covers it.
+- *Audit failure surfaced as a generic SDK error.* When the audit insert failed after a successful
+  query, the SDK returned "Error executing tool". Now the server raises a clear "Audit log
+  unavailable … fail closed" tool error, so the model can explain it.
+- *The Anthropic SDK 2.x uses `httpx2`.* The request-shape test's mock transport imports it.
+- *No silent fallback* to another model on refusal (ADR 0006, same as the ARL).
+
+**Next.** Run `make test-live`; record results in `docs/acceptance-tests.md`. Then multi-turn
+follow-ups and a larger evaluation set.

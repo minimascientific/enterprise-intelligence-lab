@@ -51,3 +51,8 @@ CREATE TABLE IF NOT EXISTS audit.tool_calls (
     error_message text        NULL
 );
 CREATE INDEX IF NOT EXISTS tool_calls_called_at_idx ON audit.tool_calls (called_at);
+
+-- Milestone 02: correlate MCP calls with the agent run and the model's tool_use id.
+ALTER TABLE audit.tool_calls ADD COLUMN IF NOT EXISTS run_id text NULL CHECK (length(run_id) <= 64);
+ALTER TABLE audit.tool_calls ADD COLUMN IF NOT EXISTS client_call_id text NULL CHECK (length(client_call_id) <= 64);
+CREATE INDEX IF NOT EXISTS tool_calls_run_id_idx ON audit.tool_calls (run_id);
