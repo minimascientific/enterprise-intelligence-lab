@@ -117,7 +117,7 @@ PostgreSQL 16 service container.
 | Synthetic dataset, schema, least-privilege roles | Implemented, locally tested |
 | 4 MCP tools with validation, structured output, audit | Implemented, locally tested |
 | Demonstration through a real MCP client (stdio) | Demonstrated locally (see demo output) |
-| CI on GitHub Actions | Configured; confirmed once the first PR's checks pass |
+| CI on GitHub Actions (PostgreSQL service, pip-audit, gitleaks) | Passing on PR #1 |
 | Claude with native tool calling via MCP | Planned (Milestone 02) |
 | Conversational BI, pgvector document retrieval, UI | Planned |
 | Private Minima Scientific records | Planned; will be imported outside this repository |

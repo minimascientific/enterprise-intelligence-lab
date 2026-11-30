@@ -17,6 +17,6 @@ captured in `docs/demo/milestone-01-demo-output.txt`.
 | AC9 | Every call (ok, invalid_input, error) creates one audit row with arguments, row count, result hash and duration; internal errors are not leaked; audit failure blocks the result | `test_audit.py` | Pass |
 | AC10 | A real MCP client lists exactly 4 read-only tools with input and output schemas and gets structured results over stdio | `test_mcp_e2e.py`, demo output | Pass |
 | AC11 | The server refuses to start without its configuration | `test_mcp_e2e.py::test_server_refuses_to_start_without_configuration` | Pass |
-| AC12 | No private-data file types or secrets are tracked; `.gitignore` covers private data | `test_repo_hygiene.py`; gitleaks in CI | Pass (locally); CI pending first run |
+| AC12 | No private-data file types or secrets are tracked; `.gitignore` covers private data | `test_repo_hygiene.py`; gitleaks in CI | Pass (locally and in CI) |
 
 Not covered in Milestone 01: behaviour with a real LLM choosing tools (Milestone 02 evaluation set).
